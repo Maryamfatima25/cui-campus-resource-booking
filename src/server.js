@@ -1,4 +1,11 @@
 require('dotenv').config({ quiet: true });
+
+const missing = ['MONGO_URI', 'JWT_ACCESS_SECRET'].filter(k => !process.env[k]);
+if (missing.length) {
+  console.error(`Missing environment variables: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
 const connectDB = require('./config/db');   // load FIRST (sets the JSON rules)
 const models = require('./models');
 const createApp = require('./app');

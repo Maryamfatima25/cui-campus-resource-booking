@@ -1,9 +1,9 @@
 const router = require('express').Router();
 const c = require('../../controllers/slot.controller');
-const { tempAuth } = require('../../middleware/tempAuth');
+const { authenticate } = require('../../middleware/authenticate');
 const { authorize } = require('../../middleware/authorize');
 
-router.use(tempAuth); // everyone must be "logged in"
+router.use(authenticate); // everyone must be logged in
 
 // Everyone (student, staff, admin) can READ
 router.get('/', c.list);

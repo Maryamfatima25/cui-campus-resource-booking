@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 
 const ROLES = ['student', 'staff', 'admin'];
 
@@ -11,6 +12,16 @@ const userSchema = new mongoose.Schema({
   role: { type: String, enum: { values: ROLES, message: `role must be one of: ${ROLES.join(', ')}` },
           default: 'student' }
 }, { timestamps: true });
+
+// Scramble the password before saving (only when it was set or changed)
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
+  this.password = await bcrypt.hash(this.password, 10);
+});
+
+userSchema.methods.comparePassword = function (plain) {
+  return bcrypt.compare(plain, this.password);
+};
 
 module.exports = mongoose.model('User', userSchema);
 module.exports.ROLES = ROLES;

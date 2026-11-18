@@ -1,10 +1,12 @@
 const express = require('express');
+const cookieParser = require('cookie-parser');
 const { requireJson, notFound, errorHandler } = require('./middleware/http');
 
 async function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json());
+  app.use(cookieParser());
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok', uptimeSec: Math.round(process.uptime()) });

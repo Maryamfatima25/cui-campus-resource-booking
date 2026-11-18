@@ -1,5 +1,6 @@
 module.exports = {
   User: require('./User'),
   ClinicSlot: require('./ClinicSlot'),
-  Appointment: require('./Appointment')
+  Appointment: require('./Appointment'),
+  RefreshToken: require('./RefreshToken')
 };

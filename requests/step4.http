@@ -1,0 +1,113 @@
+@base = http://localhost:3000/api/v1
+
+### 1. Register a new student -> 201 (role must be "student")
+# @name reg
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Hina", "email": "hina{{$timestamp}}@cui.edu.pk", "password": "Password123" }
+
+### 2. Same email again -> 409 DUPLICATE_RESOURCE
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Hina", "email": "{{reg.response.body.data.email}}", "password": "Password123" }
+
+### 3. Try to sneak in role admin -> 201 but role is still "student"
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Sneaky", "email": "sneaky{{$timestamp}}@cui.edu.pk", "password": "Password123", "role": "admin" }
+
+### 4. Password too short -> 422
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Weak", "email": "weak{{$timestamp}}@cui.edu.pk", "password": "123" }
+
+### 5. Wrong password -> 401 INVALID_CREDENTIALS
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ali@cui.edu.pk", "password": "wrong-password" }
+
+### 6. Student logs in -> 200, gives accessToken
+# @name loginStudent
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ali@cui.edu.pk", "password": "Password123" }
+
+### 7. Who am I? -> 200 (role: student)
+GET {{base}}/auth/me
+Authorization: Bearer {{loginStudent.response.body.data.accessToken}}
+
+### 8. Slots with NO token -> 401
+GET {{base}}/slots
+
+### 9. Slots with a fake token -> 401
+GET {{base}}/slots
+Authorization: Bearer not-a-real-token
+
+### 10. Student reads slots -> 200
+GET {{base}}/slots
+Authorization: Bearer {{loginStudent.response.body.data.accessToken}}
+
+### 11. Student tries to create a slot -> 403
+POST {{base}}/slots
+Content-Type: application/json
+Authorization: Bearer {{loginStudent.response.body.data.accessToken}}
+
+{ "clinicName": "General", "practitioner": "Dr. Ayesha", "startTime": "2026-12-01T10:00:00Z", "endTime": "2026-12-01T10:15:00Z" }
+
+### 12. Staff logs in -> 200
+# @name loginStaff
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "sara@cui.edu.pk", "password": "Password123" }
+
+### 13. Staff creates a slot -> 201
+POST {{base}}/slots
+Content-Type: application/json
+Authorization: Bearer {{loginStaff.response.body.data.accessToken}}
+
+{ "clinicName": "General", "practitioner": "Dr. Ayesha", "startTime": "2026-12-01T10:00:00Z", "endTime": "2026-12-01T10:15:00Z" }
+
+### 14. Refresh (uses the hidden cookie) -> 200, new accessToken
+POST {{base}}/auth/refresh
+
+### 15. Logout -> 204
+POST {{base}}/auth/logout
+
+### 16. Refresh after logout -> 401 (the logout was real)
+POST {{base}}/auth/refresh
+
+### 17. Admin logs in -> 200
+# @name loginAdmin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@cui.edu.pk", "password": "Password123" }
+
+### 18. Admin lists users -> 200
+GET {{base}}/users
+Authorization: Bearer {{loginAdmin.response.body.data.accessToken}}
+
+### 19. Student tries to list users -> 403
+GET {{base}}/users
+Authorization: Bearer {{loginStudent.response.body.data.accessToken}}
+
+### 20. Admin promotes Hina to staff -> 200 (role: staff)
+PATCH {{base}}/users/{{reg.response.body.data.id}}/role
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.data.accessToken}}
+
+{ "role": "staff" }
+
+### 21. Admin sends a silly role -> 422
+PATCH {{base}}/users/{{reg.response.body.data.id}}/role
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.data.accessToken}}
+
+{ "role": "king" }
