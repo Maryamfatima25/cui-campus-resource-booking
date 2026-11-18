@@ -13,6 +13,18 @@ const TRANSITIONS = {
 
 const isStaffLike = user => user.role === 'staff' || user.role === 'admin';
 
+function paging(q) {
+  const page = Math.max(parseInt(q.page) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(q.limit) || 10, 1), 50);
+  return { page, limit };
+}
+
+function checkStatus(status) {
+  if (!STATUSES.includes(status)) {
+    throw ApiError.badRequest(`status must be one of: ${STATUSES.join(', ')}`);
+  }
+}
+
 // Shows slot details; staff also see who the student is
 function withDetails(query, user) {
   query.populate('slot', 'clinicName practitioner startTime endTime status');
@@ -24,21 +36,36 @@ async function get(user, id) {
   const filter = { _id: id };
   if (!isStaffLike(user)) filter.student = user.id; // students only see their OWN
   const appt = await withDetails(Appointment.findOne(filter), user);
-  if (!appt) throw ApiError.notFound(`Appointment '${id}' not found`); // 404 also hides other people's ids
+  if (!appt) throw ApiError.notFound(`Appointment '${id}' not found`);
   return appt;
 }
 
 async function list(user, q) {
-  const page = Math.max(parseInt(q.page) || 1, 1);
-  const limit = Math.min(Math.max(parseInt(q.limit) || 10, 1), 50);
+  const { page, limit } = paging(q);
   const filter = {};
 
   if (!isStaffLike(user)) filter.student = user.id; // students: own only. staff/admin: everything
-  if (q.status) {
-    if (!STATUSES.includes(q.status))
-      throw ApiError.badRequest(`status must be one of: ${STATUSES.join(', ')}`);
-    filter.status = q.status;
-  }
+  if (q.status) { checkStatus(q.status); filter.status = q.status; }
+
+  const [items, total] = await Promise.all([
+    withDetails(
+      Appointment.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+      user
+    ),
+    Appointment.countDocuments(filter)
+  ]);
+
+  return { data: items, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+}
+
+// NEW: all appointments of ONE slot (the nested URL). Staff/admin only (the route enforces it).
+async function listForSlot(user, slotId, q) {
+  const slot = await ClinicSlot.findById(slotId); // bad id -> 400, unknown id -> 404 below
+  if (!slot) throw ApiError.notFound(`Slot '${slotId}' not found`);
+
+  const { page, limit } = paging(q);
+  const filter = { slot: slot._id };
+  if (q.status) { checkStatus(q.status); filter.status = q.status; }
 
   const [items, total] = await Promise.all([
     withDetails(
@@ -106,4 +133,4 @@ async function changeStatus(user, id, next) {
   return get(user, id);
 }
 
-module.exports = { list, get, create, changeStatus };
+module.exports = { list, listForSlot, get, create, changeStatus };

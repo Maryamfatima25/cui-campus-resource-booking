@@ -4,6 +4,10 @@ exports.list = async (req, res) => {
   res.json(await service.list(req.user, req.query));
 };
 
+exports.listForSlot = async (req, res) => {
+  res.json(await service.listForSlot(req.user, req.params.id, req.query));
+};
+
 exports.get = async (req, res) => {
   res.json({ data: await service.get(req.user, req.params.id) });
 };

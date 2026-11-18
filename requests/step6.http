@@ -1,0 +1,137 @@
+@base = http://localhost:3000/api/v1
+
+### 1. Ali logs in
+# @name ali
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ali@cui.edu.pk", "password": "Password123" }
+
+### 2. Bob logs in
+# @name bob
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "bob@cui.edu.pk", "password": "Password123" }
+
+### 3. Staff (Sara) logs in
+# @name sara
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "sara@cui.edu.pk", "password": "Password123" }
+
+### 4. Admin logs in
+# @name admin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@cui.edu.pk", "password": "Password123" }
+
+### 5. Staff creates a slot -> 201
+# @name slotN
+POST {{base}}/slots
+Content-Type: application/json
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+{ "clinicName": "General", "practitioner": "Dr. Ayesha", "startTime": "2027-03-10T10:00:00Z", "endTime": "2027-03-10T10:15:00Z" }
+
+### 6. Ali books it -> 201
+# @name apptAli
+POST {{base}}/appointments
+Content-Type: application/json
+Authorization: Bearer {{ali.response.body.data.accessToken}}
+
+{ "slotId": "{{slotN.response.body.data.id}}", "reason": "Fever" }
+
+### 7. Bob tries the same slot -> 409 SLOT_TAKEN
+POST {{base}}/appointments
+Content-Type: application/json
+Authorization: Bearer {{bob.response.body.data.accessToken}}
+
+{ "slotId": "{{slotN.response.body.data.id}}" }
+
+### 8. STAFF lists the appointments of this slot (nested URL) -> 200, 1 item, with Ali's name
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 9. ADMIN does the same -> 200
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments
+Authorization: Bearer {{admin.response.body.data.accessToken}}
+
+### 10. STUDENT tries the nested URL -> 403
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments
+Authorization: Bearer {{ali.response.body.data.accessToken}}
+
+### 11. No token -> 401
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments
+
+### 12. Slot id looks right but does not exist -> 404
+GET {{base}}/slots/000000000000000000000000/appointments
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 13. Slot id is rubbish -> 400
+GET {{base}}/slots/abc/appointments
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 14. Staff creates a second slot that nobody books -> 201
+# @name slotEmpty
+POST {{base}}/slots
+Content-Type: application/json
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+{ "clinicName": "Dental", "practitioner": "Dr. Omar", "startTime": "2027-03-11T10:00:00Z", "endTime": "2027-03-11T10:15:00Z" }
+
+### 15. Nested list of the empty slot -> 200, "data": [] and total 0
+GET {{base}}/slots/{{slotEmpty.response.body.data.id}}/appointments
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 16. Filter pending -> 200, 1 item
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments?status=pending
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 17. Filter cancelled -> 200, 0 items (nobody has cancelled yet)
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments?status=cancelled
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 18. Silly filter -> 400
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments?status=banana
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 19. Ali cancels his appointment -> 200, cancelled
+PATCH {{base}}/appointments/{{apptAli.response.body.data.id}}/status
+Content-Type: application/json
+Authorization: Bearer {{ali.response.body.data.accessToken}}
+
+{ "status": "cancelled" }
+
+### 20. Bob books the freed slot -> 201
+POST {{base}}/appointments
+Content-Type: application/json
+Authorization: Bearer {{bob.response.body.data.accessToken}}
+
+{ "slotId": "{{slotN.response.body.data.id}}", "reason": "Check-up" }
+
+### 21. Nested list now shows the HISTORY -> 200, 2 items (Bob pending, Ali cancelled)
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 22. Paging: page 1 of size 1 -> 200, 1 item, meta.pages = 2
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments?limit=1
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 23. Paging: page 2 -> 200, 1 item
+GET {{base}}/slots/{{slotN.response.body.data.id}}/appointments?limit=1&page=2
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 24. Staff lists ALL appointments (every slot) -> 200
+GET {{base}}/appointments
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 25. Staff lists ALL pending appointments -> 200, every item is pending
+GET {{base}}/appointments?status=pending
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+### 26. Student Ali lists his own -> 200, only HIS (the cancelled one)
+GET {{base}}/appointments
+Authorization: Bearer {{ali.response.body.data.accessToken}}
