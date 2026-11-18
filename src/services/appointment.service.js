@@ -1,0 +1,109 @@
+const { ClinicSlot, Appointment } = require('../models');
+const ApiError = require('../utils/ApiError');
+
+const { STATUSES } = Appointment;
+
+// The only moves allowed. completed and cancelled are final.
+const TRANSITIONS = {
+  pending:   ['confirmed', 'cancelled'],
+  confirmed: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: []
+};
+
+const isStaffLike = user => user.role === 'staff' || user.role === 'admin';
+
+// Shows slot details; staff also see who the student is
+function withDetails(query, user) {
+  query.populate('slot', 'clinicName practitioner startTime endTime status');
+  if (isStaffLike(user)) query.populate('student', 'name email');
+  return query;
+}
+
+async function get(user, id) {
+  const filter = { _id: id };
+  if (!isStaffLike(user)) filter.student = user.id; // students only see their OWN
+  const appt = await withDetails(Appointment.findOne(filter), user);
+  if (!appt) throw ApiError.notFound(`Appointment '${id}' not found`); // 404 also hides other people's ids
+  return appt;
+}
+
+async function list(user, q) {
+  const page = Math.max(parseInt(q.page) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(q.limit) || 10, 1), 50);
+  const filter = {};
+
+  if (!isStaffLike(user)) filter.student = user.id; // students: own only. staff/admin: everything
+  if (q.status) {
+    if (!STATUSES.includes(q.status))
+      throw ApiError.badRequest(`status must be one of: ${STATUSES.join(', ')}`);
+    filter.status = q.status;
+  }
+
+  const [items, total] = await Promise.all([
+    withDetails(
+      Appointment.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+      user
+    ),
+    Appointment.countDocuments(filter)
+  ]);
+
+  return { data: items, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+}
+
+async function create(user, body) {
+  const { slotId, reason } = body || {};
+  if (typeof slotId !== 'string' || !/^[0-9a-fA-F]{24}$/.test(slotId)) {
+    throw ApiError.unprocessable('slotId is required',
+      [{ field: 'slotId', message: 'slotId must be a valid slot id' }]);
+  }
+
+  const slot = await ClinicSlot.findById(slotId);
+  if (!slot) throw ApiError.notFound(`Slot '${slotId}' not found`);
+  if (slot.status !== 'open') throw ApiError.conflict('SLOT_CLOSED', 'This slot is closed');
+  if (slot.startTime <= new Date()) throw ApiError.conflict('SLOT_IN_PAST', 'This slot has already started');
+
+  try {
+    // The database unique index decides the winner, even if two students click at the same millisecond
+    const appt = await Appointment.create({ slot: slot._id, student: user.id, reason });
+    return get(user, appt.id);
+  } catch (err) {
+    if (err.code === 11000) throw ApiError.conflict('SLOT_TAKEN', 'Slot already taken');
+    throw err;
+  }
+}
+
+async function changeStatus(user, id, next) {
+  if (!STATUSES.includes(next)) {
+    throw ApiError.unprocessable('Invalid status',
+      [{ field: 'status', message: `status must be one of: ${STATUSES.join(', ')}` }]);
+  }
+
+  const filter = { _id: id };
+  if (!isStaffLike(user)) filter.student = user.id;
+  const appt = await Appointment.findOne(filter);
+  if (!appt) throw ApiError.notFound(`Appointment '${id}' not found`);
+
+  // Who may ask? Students can only cancel.
+  if (!isStaffLike(user) && next !== 'cancelled') {
+    throw ApiError.forbidden('Students can only cancel their own appointments');
+  }
+
+  // Is the move legal? Forward only.
+  if (!TRANSITIONS[appt.status].includes(next)) {
+    throw ApiError.conflict('INVALID_TRANSITION', `Cannot change status from '${appt.status}' to '${next}'`);
+  }
+
+  // Update only if nobody changed it in the meantime
+  const updated = await Appointment.findOneAndUpdate(
+    { _id: appt._id, status: appt.status },
+    { status: next },
+    { new: true }
+  );
+  if (!updated) {
+    throw ApiError.conflict('INVALID_TRANSITION', 'The appointment was just changed by someone else. Reload and try again');
+  }
+  return get(user, id);
+}
+
+module.exports = { list, get, create, changeStatus };
