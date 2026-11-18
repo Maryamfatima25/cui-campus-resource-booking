@@ -1,4 +1,5 @@
 const express = require('express');
+const { notFound, errorHandler } = require('./middleware/http');
 
 async function createApp() {
   const app = express();
@@ -9,6 +10,10 @@ async function createApp() {
     res.json({ status: 'ok', uptimeSec: Math.round(process.uptime()) });
   });
 
+  // our routes will go here in the next steps
+
+  app.use(notFound);      // after all routes
+  app.use(errorHandler);  // always last
   return app;
 }
 
