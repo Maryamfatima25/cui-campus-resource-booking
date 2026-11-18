@@ -1,5 +1,6 @@
 const { ClinicSlot, Appointment } = require('../models');
 const ApiError = require('../utils/ApiError');
+const realtime = require('../realtime');
 
 const { STATUSES } = Appointment;
 
@@ -58,9 +59,9 @@ async function list(user, q) {
   return { data: items, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
 }
 
-// NEW: all appointments of ONE slot (the nested URL). Staff/admin only (the route enforces it).
+// All appointments of ONE slot (the nested URL). Staff/admin only (the route enforces it).
 async function listForSlot(user, slotId, q) {
-  const slot = await ClinicSlot.findById(slotId); // bad id -> 400, unknown id -> 404 below
+  const slot = await ClinicSlot.findById(slotId);
   if (!slot) throw ApiError.notFound(`Slot '${slotId}' not found`);
 
   const { page, limit } = paging(q);
@@ -90,14 +91,22 @@ async function create(user, body) {
   if (slot.status !== 'open') throw ApiError.conflict('SLOT_CLOSED', 'This slot is closed');
   if (slot.startTime <= new Date()) throw ApiError.conflict('SLOT_IN_PAST', 'This slot has already started');
 
+  let appt;
   try {
     // The database unique index decides the winner, even if two students click at the same millisecond
-    const appt = await Appointment.create({ slot: slot._id, student: user.id, reason });
-    return get(user, appt.id);
+    appt = await Appointment.create({ slot: slot._id, student: user.id, reason });
   } catch (err) {
     if (err.code === 11000) throw ApiError.conflict('SLOT_TAKEN', 'Slot already taken');
     throw err;
   }
+
+  // LIVE: the booking is saved, so now tell everyone
+  realtime.slotTaken(String(slot._id));
+  realtime.appointmentCreated({
+    appointmentId: appt.id, slotId: String(slot._id), studentId: String(user.id), status: appt.status
+  });
+
+  return get(user, appt.id);
 }
 
 async function changeStatus(user, id, next) {
@@ -130,6 +139,19 @@ async function changeStatus(user, id, next) {
   if (!updated) {
     throw ApiError.conflict('INVALID_TRANSITION', 'The appointment was just changed by someone else. Reload and try again');
   }
+
+  // LIVE: the change is saved, so now tell the right people
+  realtime.appointmentUpdated({
+    appointmentId: updated.id, slotId: String(updated.slot), studentId: String(updated.student),
+    status: next, previousStatus: appt.status
+  });
+  if (next === 'cancelled') {
+    // a cancelled booking frees the slot (if it is still open and in the future)
+    const slot = await ClinicSlot.findById(updated.slot);
+    const available = !!slot && slot.status === 'open' && slot.startTime > new Date();
+    realtime.slotReleased(String(updated.slot), available);
+  }
+
   return get(user, id);
 }
 

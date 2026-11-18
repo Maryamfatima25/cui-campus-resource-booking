@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clinic live feed</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    #bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    #status { font-weight: 600; }
+    #log { list-style: none; padding: 0; font-family: ui-monospace, monospace; font-size: 13px; }
+    #log li { border-bottom: 1px solid #ccc; padding: .4rem 0; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Clinic live feed</h1>
+  <div id="bar">
+    <label for="who">Be:</label>
+    <select id="who">
+      <option value="ali">Ali (student)</option>
+      <option value="bob">Bob (student)</option>
+      <option value="sara">Sara (staff)</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button id="connect">Log in and connect</button>
+    <span id="status">Not connected</span>
+  </div>
+  <ul id="log"></ul>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/live.js"></script>
+</body>
+</html>

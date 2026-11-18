@@ -1,3 +1,4 @@
+const path = require('node:path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const { requireJson, notFound, errorHandler } = require('./middleware/http');
@@ -7,6 +8,7 @@ async function createApp() {
   app.disable('x-powered-by');
   app.use(express.json());
   app.use(cookieParser());
+  app.use(express.static(path.join(__dirname, '..', 'public'))); // demo page
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok', uptimeSec: Math.round(process.uptime()) });

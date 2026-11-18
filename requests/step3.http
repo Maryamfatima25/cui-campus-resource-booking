@@ -1,6 +1,6 @@
 @base = http://localhost:3000/api/v1
-@staff = PASTE_STAFF_ID
-@student = PASTE_ALI_ID
+@staff = 6afd61e8027db0c4194c3ae0
+@student = 6afd61e8027db0c4194c3ae4
 
 ### 1. Student reads slots -> 200 (empty list at first)
 GET {{base}}/slots

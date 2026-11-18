@@ -1,5 +1,6 @@
 const { ClinicSlot, Appointment } = require('../models');
 const ApiError = require('../utils/ApiError');
+const realtime = require('../realtime');
 
 const { ACTIVE } = Appointment; // statuses that "use up" a slot
 const FIELDS = ['clinicName', 'practitioner', 'startTime', 'endTime', 'status', 'notes'];
@@ -67,7 +68,9 @@ async function create(body, userId) {
   const data = {};
   for (const f of FIELDS) if (body[f] !== undefined) data[f] = body[f];
   const slot = await ClinicSlot.create({ ...data, createdBy: userId }); // client can never choose createdBy
-  return (await attachAvailability([slot]))[0];
+  const out = (await attachAvailability([slot]))[0];
+  realtime.slotChanged('created', out);
+  return out;
 }
 
 // PUT = replace the WHOLE slot (missing required fields -> 422)
@@ -75,7 +78,9 @@ async function replace(id, body) {
   const slot = await findOr404(id);
   for (const f of FIELDS) slot.set(f, f === 'status' ? (body.status ?? 'open') : body[f]);
   await slot.save();
-  return (await attachAvailability([slot]))[0];
+  const out = (await attachAvailability([slot]))[0];
+  realtime.slotChanged('updated', out);
+  return out;
 }
 
 // PATCH = change ONLY the fields that were sent
@@ -83,7 +88,9 @@ async function update(id, body) {
   const slot = await findOr404(id);
   for (const f of FIELDS) if (body[f] !== undefined) slot.set(f, body[f]);
   await slot.save();
-  return (await attachAvailability([slot]))[0];
+  const out = (await attachAvailability([slot]))[0];
+  realtime.slotChanged('updated', out);
+  return out;
 }
 
 async function remove(id) {
@@ -92,6 +99,7 @@ async function remove(id) {
   if (active) throw ApiError.conflict('SLOT_HAS_APPOINTMENT', 'Cannot delete a slot that has an active appointment');
   await Appointment.deleteMany({ slot: slot._id }); // only cancelled ones are left
   await slot.deleteOne();
+  realtime.slotChanged('deleted', { id: slot.id });
 }
 
 module.exports = { list, get, create, replace, update, remove };

@@ -1,0 +1,63 @@
+@base = http://localhost:3000/api/v1
+
+### 1. Ali logs in
+# @name ali
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ali@cui.edu.pk", "password": "Password123" }
+
+### 2. Bob logs in
+# @name bob
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "bob@cui.edu.pk", "password": "Password123" }
+
+### 3. Sara logs in
+# @name sara
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "sara@cui.edu.pk", "password": "Password123" }
+
+### 4. Staff creates a slot -> all 3 windows: slot:updated (created)
+# @name slot
+POST {{base}}/slots
+Content-Type: application/json
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+{ "clinicName": "General", "practitioner": "Dr. Ayesha", "startTime": "2027-04-10T10:00:00Z", "endTime": "2027-04-10T10:15:00Z" }
+
+### 5. Ali books -> all 3: slot:taken. Ali + Sara: appointment:created. Bob: nothing else
+# @name appt
+POST {{base}}/appointments
+Content-Type: application/json
+Authorization: Bearer {{ali.response.body.data.accessToken}}
+
+{ "slotId": "{{slot.response.body.data.id}}", "reason": "Fever" }
+
+### 6. Bob tries the same slot -> 409, and NO window shows anything
+POST {{base}}/appointments
+Content-Type: application/json
+Authorization: Bearer {{bob.response.body.data.accessToken}}
+
+{ "slotId": "{{slot.response.body.data.id}}" }
+
+### 7. Staff confirms -> Ali + Sara: appointment:updated. Bob: nothing
+PATCH {{base}}/appointments/{{appt.response.body.data.id}}/status
+Content-Type: application/json
+Authorization: Bearer {{sara.response.body.data.accessToken}}
+
+{ "status": "confirmed" }
+
+### 8. Ali cancels -> all 3: slot:released. Ali + Sara: appointment:updated
+PATCH {{base}}/appointments/{{appt.response.body.data.id}}/status
+Content-Type: application/json
+Authorization: Bearer {{ali.response.body.data.accessToken}}
+
+{ "status": "cancelled" }
+
+### 9. Staff deletes the slot -> all 3: slot:updated (deleted)
+DELETE {{base}}/slots/{{slot.response.body.data.id}}
+Authorization: Bearer {{sara.response.body.data.accessToken}}
