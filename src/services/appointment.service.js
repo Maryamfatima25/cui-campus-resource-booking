@@ -1,6 +1,7 @@
 const { ClinicSlot, Appointment } = require('../models');
 const ApiError = require('../utils/ApiError');
 const realtime = require('../realtime');
+const cache = require('./cache.service');
 
 const { STATUSES } = Appointment;
 
@@ -99,6 +100,7 @@ async function create(user, body) {
     if (err.code === 11000) throw ApiError.conflict('SLOT_TAKEN', 'Slot already taken');
     throw err;
   }
+    await cache.invalidateSlots(); // the slot is no longer available -> old cache is wrong
 
   // LIVE: the booking is saved, so now tell everyone
   realtime.slotTaken(String(slot._id));
@@ -139,6 +141,7 @@ async function changeStatus(user, id, next) {
   if (!updated) {
     throw ApiError.conflict('INVALID_TRANSITION', 'The appointment was just changed by someone else. Reload and try again');
   }
+  await cache.invalidateSlots(); // a cancel frees the slot -> old cache is wrong
 
   // LIVE: the change is saved, so now tell the right people
   realtime.appointmentUpdated({
