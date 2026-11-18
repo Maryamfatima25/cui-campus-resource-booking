@@ -1,0 +1,66 @@
+@base = http://localhost:3000/api/v1
+@staff = PASTE_STAFF_ID
+@student = PASTE_ALI_ID
+
+### 1. Student reads slots -> 200 (empty list at first)
+GET {{base}}/slots
+x-user-id: {{student}}
+
+### 2. Student tries to CREATE -> 403 Forbidden
+POST {{base}}/slots
+Content-Type: application/json
+x-user-id: {{student}}
+
+{ "clinicName": "General", "practitioner": "Dr. Ayesha", "startTime": "2026-12-01T10:00:00Z", "endTime": "2026-12-01T10:15:00Z" }
+
+### 3. Staff creates a slot -> 201 Created
+# @name createSlot
+POST {{base}}/slots
+Content-Type: application/json
+x-user-id: {{staff}}
+
+{ "clinicName": "General", "practitioner": "Dr. Ayesha", "startTime": "2026-12-01T10:00:00Z", "endTime": "2026-12-01T10:15:00Z", "notes": "Bring your ID card" }
+
+### 4. Student browses available slots -> 200, available: true
+GET {{base}}/slots?available=true
+x-user-id: {{student}}
+
+### 5. Read one slot -> 200
+GET {{base}}/slots/{{createSlot.response.body.data.id}}
+x-user-id: {{student}}
+
+### 6. Staff closes the slot (PATCH) -> 200, available: false
+PATCH {{base}}/slots/{{createSlot.response.body.data.id}}
+Content-Type: application/json
+x-user-id: {{staff}}
+
+{ "status": "closed" }
+
+### 7. PUT with missing fields -> 422 Validation failed
+PUT {{base}}/slots/{{createSlot.response.body.data.id}}
+Content-Type: application/json
+x-user-id: {{staff}}
+
+{ "clinicName": "Dental" }
+
+### 8. Bad time range -> 422
+POST {{base}}/slots
+Content-Type: application/json
+x-user-id: {{staff}}
+
+{ "clinicName": "General", "practitioner": "Dr. X", "startTime": "2026-12-01T10:00:00Z", "endTime": "2026-12-01T09:00:00Z" }
+
+### 9. No login header -> 401
+GET {{base}}/slots
+
+### 10. Not a real id -> 400
+GET {{base}}/slots/abc
+x-user-id: {{student}}
+
+### 11. Staff deletes the slot -> 204 No Content
+DELETE {{base}}/slots/{{createSlot.response.body.data.id}}
+x-user-id: {{staff}}
+
+### 12. Read the deleted slot -> 404
+GET {{base}}/slots/{{createSlot.response.body.data.id}}
+x-user-id: {{student}}

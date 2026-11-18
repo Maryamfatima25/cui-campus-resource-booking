@@ -1,7 +1,15 @@
 const ApiError = require('../utils/ApiError');
 const toApiError = require('../utils/toApiError');
 
-// Runs when no route matched
+// 415: write requests must send JSON
+function requireJson(req, res, next) {
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && !req.is('application/json')) {
+    return next(new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json'));
+  }
+  next();
+}
+
+// 404: no route matched
 function notFound(req, res, next) {
   next(ApiError.notFound(`Route ${req.method} ${req.originalUrl} does not exist`));
 }
@@ -19,4 +27,4 @@ function errorHandler(err, req, res, next) {
   });
 }
 
-module.exports = { notFound, errorHandler };
+module.exports = { requireJson, notFound, errorHandler };
