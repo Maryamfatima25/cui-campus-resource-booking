@@ -1,5 +1,7 @@
 const { Server } = require('socket.io');
 const { verifyAccessToken } = require('../services/token.service');
+const { createAdapter } = require('@socket.io/redis-adapter');
+const { createPubSub } = require('../config/redis');
 
 let io = null;
 
@@ -13,6 +15,10 @@ function init(httpServer) {
   io = new Server(httpServer, {
     cors: { origin: process.env.CLIENT_ORIGIN || 'http://localhost:3001', credentials: true }
   });
+
+    // Lets several copies of the server share live events through Redis
+  const { pub, sub } = createPubSub();
+  io.adapter(createAdapter(pub, sub));
 
   // Runs ONCE per connection: no valid token, no connection
   io.use((socket, next) => {
