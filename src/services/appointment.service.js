@@ -29,7 +29,10 @@ function checkStatus(status) {
 
 // Shows slot details; staff also see who the student is
 function withDetails(query, user) {
-  query.populate('slot', 'clinicName practitioner startTime endTime status');
+  query.populate(
+    'slot',
+    'clinicName practitioner resourceType startTime endTime status'
+  );
   if (isStaffLike(user)) query.populate('student', 'name email');
   return query;
 }
@@ -45,6 +48,17 @@ async function get(user, id) {
 async function list(user, q) {
   const { page, limit } = paging(q);
   const filter = {};
+
+  const clinicSlots = await ClinicSlot.find({
+    $or: [
+      { resourceType: 'Clinic' },
+      { clinicName: 'CUI Health Center' }
+    ]
+  }).select('_id').lean();
+
+  filter.slot = {
+    $in: clinicSlots.map(slot => slot._id)
+  };
 
   if (!isStaffLike(user)) filter.student = user.id; // students: own only. staff/admin: everything
   if (q.status) { checkStatus(q.status); filter.status = q.status; }
@@ -64,6 +78,16 @@ async function list(user, q) {
 async function listForSlot(user, slotId, q) {
   const slot = await ClinicSlot.findById(slotId);
   if (!slot) throw ApiError.notFound(`Slot '${slotId}' not found`);
+
+  const isClinic =
+    slot.resourceType === 'Clinic' ||
+    slot.clinicName === 'CUI Health Center';
+
+  if (!isClinic) {
+    throw ApiError.badRequest(
+      'Appointments can only be requested for clinic slots'
+    );
+  }
 
   const { page, limit } = paging(q);
   const filter = { slot: slot._id };

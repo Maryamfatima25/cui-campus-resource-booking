@@ -1,3 +1,4 @@
+
 const { User } = require('../models');
 const ApiError = require('../utils/ApiError');
 const publicUser = require('../utils/publicUser');
@@ -6,26 +7,56 @@ const tokens = require('./token.service');
 async function register(body) {
   const { name, email, password } = body || {};
   const details = [];
-  if (typeof name !== 'string' || !name.trim()) details.push({ field: 'name', message: 'name is required' });
-  if (typeof email !== 'string' || !email.trim()) details.push({ field: 'email', message: 'email is required' });
-  if (typeof password !== 'string' || password.length < 8)
-    details.push({ field: 'password', message: 'password must be at least 8 characters' });
-  if (details.length) throw ApiError.unprocessable('One or more fields are invalid', details);
 
-  // role is NOT read from the body: everyone who registers is a student
+  if (typeof name !== 'string' || !name.trim()) {
+    details.push({ field: 'name', message: 'name is required' });
+  }
+
+  if (typeof email !== 'string' || !email.trim()) {
+    details.push({ field: 'email', message: 'email is required' });
+  }
+
+  if (typeof password !== 'string' || password.length < 8) {
+    details.push({
+      field: 'password',
+      message: 'password must be at least 8 characters'
+    });
+  }
+
+  if (details.length) {
+    throw ApiError.unprocessable('One or more fields are invalid', details);
+  }
+
+  // Everyone who registers receives the student role.
   const user = await User.create({ name, email, password });
+
   return publicUser(user);
 }
 
 async function login(body) {
-  const { email, password } = body || {};
-  if (typeof email !== 'string' || typeof password !== 'string')
-    throw ApiError.unprocessable('email and password are required');
+  const { email, username, password } = body || {};
+  const identifier = username || email;
 
-  const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
-  // same message for "no such user" and "wrong password" so attackers learn nothing
-  if (!user || !(await user.comparePassword(password)))
-    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is wrong');
+  if (typeof identifier !== 'string' || typeof password !== 'string') {
+    throw ApiError.unprocessable('username/email and password are required');
+  }
+
+  const normalized = identifier.toLowerCase().trim();
+
+  const user = await User.findOne({
+    $or: [
+      { email: normalized },
+      { username: normalized }
+    ]
+  }).select('+password');
+
+  if (!user || !(await user.comparePassword(password))) {
+    throw new ApiError(
+      401,
+      'INVALID_CREDENTIALS',
+      'Username/email or password is wrong'
+    );
+  }
 
   return {
     user: publicUser(user),
@@ -34,13 +65,20 @@ async function login(body) {
   };
 }
 
-// Rotation: the old refresh token is destroyed and a new one is issued
 async function refresh(rawToken) {
   const doc = await tokens.findValidRefreshToken(rawToken);
-  if (!doc) throw new ApiError(401, 'INVALID_REFRESH_TOKEN', 'Please log in again');
+
+  if (!doc) {
+    throw new ApiError(401, 'INVALID_REFRESH_TOKEN', 'Please log in again');
+  }
+
   const user = await User.findById(doc.user);
+
   await tokens.revokeRefreshToken(rawToken);
-  if (!user) throw new ApiError(401, 'INVALID_REFRESH_TOKEN', 'Please log in again');
+
+  if (!user) {
+    throw new ApiError(401, 'INVALID_REFRESH_TOKEN', 'Please log in again');
+  }
 
   return {
     accessToken: tokens.signAccessToken(user),
@@ -54,8 +92,18 @@ async function logout(rawToken) {
 
 async function me(userId) {
   const user = await User.findById(userId);
-  if (!user) throw ApiError.unauthorized('User no longer exists');
+
+  if (!user) {
+    throw ApiError.unauthorized('User no longer exists');
+  }
+
   return publicUser(user);
 }
 
-module.exports = { register, login, refresh, logout, me };
+module.exports = {
+  register,
+  login,
+  refresh,
+  logout,
+  me
+};
