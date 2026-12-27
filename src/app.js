@@ -20,7 +20,8 @@ async function createApp() {
   app.disable('x-powered-by');
 
   app.use(cors({
-    origin: 'http://localhost:3001',
+    origin: process.env.CLIENT_ORIGIN || 'http://localhost:3001',
+    credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-correlation-id'],
   }));
